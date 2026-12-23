@@ -342,8 +342,9 @@ async function sincronizar() {
   for (let i = 0; i < 6; i++) {
     const k = novoId(); sinc.k = k; sinc.t1 = Date.now();
     // pelo canal direto a resposta volta bem mais rápido; se ninguém responder, usa o banco
-    if (!((i < 4 || sinc.melhor < 2500) && direto('relogio', { id: eu, k, alvo: corrida.ref }))) await ref('relogio/' + eu).set({ k, alvo: corrida.ref || '' }).catch(() => {});
-    await new Promise(r => { sinc.solta = r; setTimeout(r, 2500); });
+    const canal = (i < 4 || sinc.melhor < 2500) && direto('relogio', { id: eu, k, alvo: corrida.ref });
+    if (!canal) await ref('relogio/' + eu).set({ k, alvo: corrida.ref || '' }).catch(() => {});
+    await new Promise(r => { sinc.solta = r; setTimeout(r, canal ? 800 : 2500); });
   }
   sinc.ativo = false;
   if (sinc.melhor < 2500) {
