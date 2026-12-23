@@ -1,0 +1,8 @@
+{
+  "name": "corrida",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cronometragem de corrida por câmera, sem chip",
+  "scripts": { "test": "node --test", "leitor": "python leitor/montar.py" },
+  "devDependencies": { "zxing-wasm": "2.2.0" }
+}
