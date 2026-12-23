@@ -301,10 +301,23 @@ async function conectar() {
   db.collection('relogio').onSnapshot(s => {
     for (const c of s.docChanges()) if (c.type !== 'removed') acertar(c.doc.id, c.doc.data());
   }, () => {});
+  abrirSala();
   setInterval(enviarFila, 2000);
 }
+// ---------- canal direto entre celular e painel ----------
+// Mostra a chegada na hora. O banco continua sendo o registro oficial, gravado em paralelo.
+let sala = null, diretas = new Map();
+async function abrirSala() {
+  sala = await claude.use('room').catch(() => null); if (!sala) return;
+  sala.on('chegada', m => {
+    const d = m.data; if (m.sameTab || !d || d.rid !== rid || !Number.isInteger(d.n) || !Number.isFinite(d.t) || !Object.hasOwn(SINAL, d.sinal)) return;
+    diretas.set(d.n + '-' + d.cam, { n: d.n, t: d.t, sinal: d.sinal, cam: String(d.cam) }); desenhar();
+  }, () => sala = null);
+  sala.on('relogio', m => { if (!m.sameTab && m.data && typeof m.data.id === 'string') acertar(m.data.id, m.data, true); }, () => {});
+}
+const direto = (topico, d) => { if (!sala?.connected()) return false; sala.emit(topico, d).catch(() => {}); return true; };
 function abrir(id) {
-  soltar.forEach(f => f()); soltar = []; rid = id; corrida = null; leituras = []; ajustes = {};
+  soltar.forEach(f => f()); soltar = []; rid = id; corrida = null; leituras = []; ajustes = {}; diretas.clear();
   const p = 'corridas/' + id;
   soltar.push(ref(p).onSnapshot(s => { if (!s.exists) return; const antes = corrida; corrida = s.data(); mudou(antes); }, falhou));
   soltar.push(db.collection(p + '/leituras').onSnapshot(s => { leituras = s.docs.map(d => d.data()); desenhar(); }, falhou));
@@ -326,7 +339,8 @@ async function sincronizar() {
   sinc = { ativo: true, melhor: Infinity, k: 0 };
   for (let i = 0; i < 6; i++) {
     const k = novoId(); sinc.k = k; sinc.t1 = Date.now();
-    await ref('relogio/' + eu).set({ k, alvo: corrida.ref || '' }).catch(() => {});
+    // pelo canal direto a resposta volta bem mais rápido; se ninguém responder, usa o banco
+    if (!((i < 4 || sinc.melhor < 2500) && direto('relogio', { id: eu, k, alvo: corrida.ref }))) await ref('relogio/' + eu).set({ k, alvo: corrida.ref || '' }).catch(() => {});
     await new Promise(r => { sinc.solta = r; setTimeout(r, 2500); });
   }
   sinc.ativo = false;
@@ -335,10 +349,10 @@ async function sincronizar() {
   }
   baterPonto(); desenharCam();
 }
-function acertar(id, d) {
+function acertar(id, d, peloCanal) {
   if (d.alvo && d.alvo === eu && id !== eu && modo === 'painel' && d.k !== respondido[id]) {
     respondido[id] = d.k;
-    ref('relogio/' + id + '-r').set({ k: d.k, t: Date.now() }).catch(() => {});
+    if (peloCanal) direto('relogio', { id: id + '-r', k: d.k, t: Date.now() }); else ref('relogio/' + id + '-r').set({ k: d.k, t: Date.now() }).catch(() => {});
   }
   if (id === eu + '-r' && sinc?.ativo && d.k === sinc.k) {
     const t3 = Date.now(), rtt = t3 - sinc.t1;
@@ -352,7 +366,8 @@ const respondido = {};
 function resultado() {
   if (!corrida) return { ok: [], fora: [] };
   const por = {}, fora = [], peso = { ok: 0, depois: 1, sumiu: 2, 'sem-linha': 3 };
-  for (const l of leituras) {
+  const gravadas = new Set(leituras.map(l => l.n + '-' + l.cam));
+  for (const l of [...leituras, ...[...diretas].filter(([k]) => !gravadas.has(k)).map(([, l]) => l)]) {
     if (!corrida.inicio || l.t < corrida.inicio) continue;
     const a = por[l.n]; if (!a || peso[l.sinal] < peso[a.sinal] || (l.sinal === a.sinal && l.t < a.t)) por[l.n] = l;
   }
@@ -405,6 +420,7 @@ function mostrarCameras() {
   $('cams').innerHTML = v.map((c, i) => {
     const vivo = c.ha < 30000, seg = Math.round(c.ha / 1000);
     const it = [li(vivo, vivo ? 'Conectado' : 'Sem sinal há ' + (seg < 90 ? seg + ' s' : Math.round(seg / 60) + ' min')), li(c.ligada, c.ligada ? 'Câmera ligada' : 'Câmera desligada'), li(c.linha, c.linha ? 'Linha calibrada' : 'Falta calibrar a linha')];
+    if (c.ligada && c.qps) it.push(li(c.qps >= 10, c.qps + ' leituras por segundo'));
     if (corrida?.status === 'correndo') it.push(li(c.relogio === corrida.ref || c.id === corrida.ref, c.relogio === corrida.ref || c.id === corrida.ref ? 'Relógio acertado' : 'Relógio ainda não acertado'));
     return `<div class="cam ${vivo && c.ligada && c.linha ? 'pronta' : 'ruim'}"><strong>${esc(c.pos || 'Celular ' + (i + 1))}</strong><ul>${it.join('')}</ul></div>`;
   }).join('') + Object.entries(POSICOES).filter(([, p]) => !v.some(c => c.pos === p)).map(([k, p]) => `<div class="cam vaga"><strong>${p}</strong><p>Nenhum celular nesta posição.</p><button data-qr="${k}" style="margin-top:12px">Mostrar QR</button></div>`).join('');
@@ -585,7 +601,7 @@ function tratar(achados, t) {
   pintar(achados);
 }
 function registrar(c) {
-  minhas.set(c.n, c);
+  minhas.set(c.n, c); direto('chegada', { rid, n: c.n, t: c.t, sinal: c.sinal, cam: eu });
   const fila = guarda('fila') || []; fila.push({ p: `corridas/${rid}/leituras/${c.n}-${eu}`, d: { ...c, cam: eu } }); guarda('fila', fila); filaMem = fila;
   $('ultimo').hidden = false; $('ultimo').textContent = `Nº ${c.n} ${nome(c.n)}  ${tempo(c.t - corrida.inicio)}`;
   aviso(c.sinal === 'ok' ? 'Chegada registrada' : SINAL[c.sinal]); try { navigator.vibrate?.(80); } catch {}
@@ -628,13 +644,13 @@ function pintar(ach) {
 function desenharCam() {
   if (modo !== 'camera') return;
   if (corrida) { $('cNome').textContent = corrida.nome; $('cEstado').textContent = { pronta: 'Aguardando a largada', correndo: 'Valendo: ' + minhas.size + ' chegadas lidas aqui', encerrada: 'Corrida encerrada' }[corrida.status]; }
-  const o = guarda('offset'), rel = corrida?.ref === eu ? 'mesmo aparelho do painel' : o && o.ref === corrida?.ref ? 'relógio acertado (±' + (o.erro / 1000).toFixed(2).replace('.', ',') + ' s)' : 'relógio ainda não acertado: deixe o painel aberto';
+  const o = guarda('offset'), rel = corrida?.ref === eu ? 'mesmo aparelho do painel' : o && o.ref === corrida?.ref ? 'relógio acertado (±' + Math.max(.01, o.erro / 1000).toFixed(2).replace('.', ',') + ' s)' : 'relógio ainda não acertado: deixe o painel aberto';
   $('cInfo').textContent = [det.limiar ? 'Linha calibrada' : 'Linha não calibrada', fluxo ? qps + ' leituras por segundo em ' + larg + '×' + alt : '', rel, filaMem.length ? filaMem.length + ' chegadas esperando internet' : ''].filter(Boolean).join(' · ');
 }
 let ponto = false, denovo = false;
 async function baterPonto() {
   if (!db || modo !== 'camera') return; if (ponto) { denovo = true; return; } ponto = true;
-  do { denovo = false; await ref('cameras/' + eu).set({ visto: Math.round(agora()), ligada: !!fluxo, linha: !!det.limiar, pos: $('cPos').value, relogio: guarda('offset')?.ref || '' }).catch(() => {}); } while (denovo);
+  do { denovo = false; await ref('cameras/' + eu).set({ visto: Math.round(agora()), ligada: !!fluxo, linha: !!det.limiar, qps: fluxo ? qps : 0, pos: $('cPos').value, relogio: guarda('offset')?.ref || '' }).catch(() => {}); } while (denovo);
   ponto = false;
 }
 $('cPos').value = $('cPos').value || guarda('pos') || ''; $('cPos').onchange = () => { guarda('pos', $('cPos').value); if (location.hash !== '#camera') location.hash = 'camera'; baterPonto(); };
