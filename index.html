@@ -54,7 +54,7 @@ dialog{border:0;border-radius:24px;padding:24px;max-width:420px;width:calc(100% 
   <div class="topo"><span class="logo"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><defs><linearGradient id="rotaP" x1="14" y1="44" x2="36" y2="8" gradientUnits="userSpaceOnUse"><stop stop-color="#FF5B2E"/><stop offset=".55" stop-color="#FF8A3D"/><stop offset="1" stop-color="#C8F25A"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="#1a2036"/><path d="M15 39V15.5a3.5 3.5 0 0 1 3.5-3.5H26a9.5 9.5 0 0 1 0 19h-4" stroke="url(#rotaP)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21.5" cy="31" r="3.6" fill="#C8F25A"/><path d="M11 39h8" stroke="#F6F1E9" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="2 2.4"/></svg><span>partimo<i>.</i></span></span><div class="acoes"><a class="bt" href="#guia">Guia de montagem</a><button id="bNova">Nova corrida</button></div></div>
   <div class="corrida"><h1 id="pNome">Carregando…</h1><div id="pEstado" class="pill" role="status">Conectando</div></div>
   <div class="relogio" id="pRelogio">00:00.0</div>
-  <div class="acoes"><button class="forte" id="bLargar" disabled>Dar a largada</button><button id="bEncerrar" hidden>Encerrar corrida</button><button id="bReabrir" hidden>Reabrir</button><span id="pCameras" class="pill"></span></div>
+  <div class="acoes"><button class="forte" id="bLargar" disabled>Dar a largada</button><button id="bEncerrar" hidden>Encerrar corrida</button><button id="bReabrir" hidden>Reabrir</button><button id="bConectar">Conectar celular</button><span id="pCameras" class="pill"></span></div>
   <div id="cams" class="cams"></div>
 </div></section>
 
@@ -85,7 +85,7 @@ dialog{border:0;border-radius:24px;padding:24px;max-width:420px;width:calc(100% 
     <form id="fMao" class="acoes" style="margin-top:12px"><input id="iMao" inputmode="numeric" aria-label="Número do atleta" placeholder="Número" style="width:120px"><button>Chegou agora</button></form>
     <label for="iMin" style="display:block;margin-top:20px">Ignorar leituras nos primeiros segundos</label><input id="iMin" type="number" min="0" max="7200" style="width:120px"><p class="sub">Importante quando a largada e a chegada são na mesma linha.</p>
     <h2 style="margin-top:32px">Câmera da chegada</h2>
-    <ol class="passos"><li>No celular, abra o Safari ou o Chrome e entre em claude.ai com esta mesma conta. No app do Claude a câmera não abre.</li><li>Cole o link da câmera na barra de endereço.</li><li>Prenda o celular no pedestal, uns 3 metros depois da linha, virado para quem chega.</li><li>Calibre com alguém parado em cima da linha segurando um número.</li></ol>
+    <ol class="passos"><li>No celular, abra o Safari ou o Chrome e entre em claude.ai com esta mesma conta. No app do Claude a câmera não abre.</li><li>Toque em <b>Conectar celular</b>, no topo, e leia o QR da posição. Se preferir, copie o link abaixo.</li><li>Prenda o celular no pedestal, uns 3 metros depois da linha, virado para quem chega.</li><li>Calibre com alguém parado em cima da linha segurando um número.</li></ol>
     <div class="acoes"><button id="bLink">Copiar link da câmera</button><a class="bt" href="#guia">Ver o guia completo</a></div>
   </div>
 </div></section>
@@ -229,6 +229,14 @@ dialog{border:0;border-radius:24px;padding:24px;max-width:420px;width:calc(100% 
 </main>
 
 <dialog id="dlg"><h2 id="dTit"></h2><p id="dTxt"></p><input id="dCampo" aria-label="Nome da corrida"><div class="acoes" style="margin-top:16px"><button class="forte" id="dSim"></button><button id="dNao">Cancelar</button></div></dialog>
+<style>
+#conecta{max-width:520px;text-align:center}#conecta .abas{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0}#conecta .abas button[aria-pressed=true]{background:var(--ink);color:var(--areia)}
+#cxQr{background:#fff;border-radius:20px;padding:6px;max-width:300px;margin:auto}#cxQr svg{display:block;width:100%;height:auto}#conecta ol{text-align:left;padding-left:20px}#conecta li{margin:8px 0}
+</style>
+<dialog id="conecta" aria-labelledby="cxTit"><h2 id="cxTit">Conectar celular</h2><div class="abas" id="cxAbas"></div><div id="cxQr"></div>
+<ol><li>Aponte a câmera do celular para o QR e abra no <b>Safari ou no Chrome</b>.</li><li>Se pedir, entre com a mesma conta do Claude deste painel e leia o QR de novo.</li><li>Toque em <b>Ligar câmera</b>.</li></ol>
+<p class="sub">Abriu no app do Claude? Lá a câmera não funciona. Copie o link e cole no navegador.</p>
+<div class="acoes" style="justify-content:center;margin-top:14px"><button id="cxCopia">Copiar link</button><button class="forte" id="cxFecha">Fechar</button></div></dialog>
 <div id="tela" hidden><div class="n"></div><div id="telaQr" style="display:contents"></div><button id="telaX">Fechar</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
@@ -236,6 +244,7 @@ dialog{border:0;border-radius:24px;padding:24px;max-width:420px;width:calc(100% 
 <script>
 {
 const LINK_CAMERA = 'https://claude.ai/artifact/TqvPfeNypPHHnfNJqSY6VM#camera';
+const POSICOES = { central: 'Central', esquerda: 'Lateral esquerda', direita: 'Lateral direita' };   // #camera-central etc.
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const guarda = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('crono-' + k)); localStorage.setItem('crono-' + k, JSON.stringify(v)); } catch { return null; } };
@@ -267,7 +276,8 @@ function aviso(t) { (modo === 'camera' ? $('aviso') : $('pEstado')).textContent 
 // ---------- telas ----------
 let modo = '';
 function rota() {
-  const h = location.hash.slice(1); modo = h === 'camera' || h === 'painel' || h === 'guia' ? h : 'escolha';
+  const h = location.hash.slice(1).replace(/^camera-(central|esquerda|direita)$/, (_, p) => { $('cPos').value = POSICOES[p]; guarda('pos', POSICOES[p]); return 'camera'; });
+  modo = h === 'camera' || h === 'painel' || h === 'guia' ? h : 'escolha';
   for (const t of ['escolha', 'painel', 'camera', 'guia']) $(t).hidden = t !== modo;
   scrollTo(0, 0);
   if (modo !== 'camera') desligar();
@@ -397,7 +407,7 @@ function mostrarCameras() {
     const it = [li(vivo, vivo ? 'Conectado' : 'Sem sinal há ' + (seg < 90 ? seg + ' s' : Math.round(seg / 60) + ' min')), li(c.ligada, c.ligada ? 'Câmera ligada' : 'Câmera desligada'), li(c.linha, c.linha ? 'Linha calibrada' : 'Falta calibrar a linha')];
     if (corrida?.status === 'correndo') it.push(li(c.relogio === corrida.ref || c.id === corrida.ref, c.relogio === corrida.ref || c.id === corrida.ref ? 'Relógio acertado' : 'Relógio ainda não acertado'));
     return `<div class="cam ${vivo && c.ligada && c.linha ? 'pronta' : 'ruim'}"><strong>${esc(c.pos || 'Celular ' + (i + 1))}</strong><ul>${it.join('')}</ul></div>`;
-  }).join('') + ['Central', 'Lateral esquerda', 'Lateral direita'].filter(p => !v.some(c => c.pos === p)).map(p => `<div class="cam vaga"><strong>${p}</strong><p>Nenhum celular nesta posição. Abra o link da câmera no celular, escolha “${p}” e toque em Ligar câmera.</p></div>`).join('');
+  }).join('') + Object.entries(POSICOES).filter(([, p]) => !v.some(c => c.pos === p)).map(([k, p]) => `<div class="cam vaga"><strong>${p}</strong><p>Nenhum celular nesta posição.</p><button data-qr="${k}" style="margin-top:12px">Mostrar QR</button></div>`).join('');
 }
 setInterval(mostrarCameras, 5000);
 function andar() {
@@ -433,6 +443,7 @@ $('painel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.tirar) ref(`corridas/${rid}/ajustes/${d.tirar}`).set({ ...(ajustes[d.tirar] || {}), fora: true }).catch(falhou);
   if (d.volta) ref(`corridas/${rid}/ajustes/${d.volta}`).set({ ...(ajustes[d.volta] || {}), fora: false }).catch(falhou);
+  if (d.qr) conectarCelular(d.qr);
   if (d.ver) { $('tela').hidden = false; $('tela').firstElementChild.textContent = d.ver; $('telaQr').innerHTML = qrSvg(+d.ver); }
 });
 $('telaX').onclick = () => $('tela').hidden = true;
@@ -454,11 +465,23 @@ $('bCopiar').onclick = e => navigator.clipboard.writeText(csv('\t')).then(() => 
 
 // ---------- QR e PDF ----------
 function qr(n) { const q = qrcode(1, 'H'); q.addData('CP' + String(n).padStart(3, '0'), 'Alphanumeric'); q.make(); return q; }
-function qrSvg(n) {
-  const q = qr(n), k = q.getModuleCount(); let d = '';
+function qrSvg(n) { return desenhoQr(qr(n)); }
+function desenhoQr(q) {
+  const k = q.getModuleCount(); let d = '';
   for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
   return `<svg viewBox="0 0 ${k + 8} ${k + 8}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h99v99H0z"/><path d="${d}" fill="#000"/></svg>`;
 }
+// ---------- QR para conectar celular ----------
+let cxPos = 'central';
+function conectarCelular(pos) {
+  cxPos = pos; const q = qrcode(0, 'M'); q.addData(LINK_CAMERA + '-' + pos); q.make(); $('cxQr').innerHTML = desenhoQr(q);
+  $('cxAbas').innerHTML = Object.entries(POSICOES).map(([k, t]) => `<button data-qr="${k}" aria-pressed="${k === pos}">${t}</button>`).join('');
+  if (!$('conecta').open) $('conecta').showModal();
+}
+$('bConectar').onclick = () => conectarCelular(Object.keys(POSICOES).find(k => !cameras.some(c => c.ligada && c.pos === POSICOES[k] && Date.now() - (recebido[c.id] ?? c.visto) < 30000)) || 'central');
+$('cxAbas').onclick = e => { const k = e.target.dataset.qr; if (k) conectarCelular(k); };
+$('cxFecha').onclick = () => $('conecta').close();
+$('cxCopia').onclick = e => navigator.clipboard.writeText(LINK_CAMERA + '-' + cxPos).then(() => pisca(e.target, 'Link copiado'), () => pisca(e.target, 'Não consegui copiar'));
 async function gerarPdf() {
   if (!window.jspdf) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
   const p = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
@@ -614,7 +637,7 @@ async function baterPonto() {
   do { denovo = false; await ref('cameras/' + eu).set({ visto: Math.round(agora()), ligada: !!fluxo, linha: !!det.limiar, pos: $('cPos').value, relogio: guarda('offset')?.ref || '' }).catch(() => {}); } while (denovo);
   ponto = false;
 }
-$('cPos').value = guarda('pos') || ''; $('cPos').onchange = () => { guarda('pos', $('cPos').value); baterPonto(); };
+$('cPos').value = $('cPos').value || guarda('pos') || ''; $('cPos').onchange = () => { guarda('pos', $('cPos').value); if (location.hash !== '#camera') location.hash = 'camera'; baterPonto(); };
 setInterval(() => { if (fluxo && !document.hidden) baterPonto(); }, 10000);
 setInterval(() => { if (fluxo) { const o = guarda('offset'); if (corrida?.ref !== eu && o?.ref !== corrida?.ref) sincronizar(); } }, 30000);
 { const o = guarda('offset'); if (o) offset = o.offset; }

@@ -3,7 +3,7 @@
 Celulares na linha de chegada leem o QR do número de peito e o painel mostra posição e tempo ao vivo, sem chip.
 
 - `#painel`: dá a largada, mostra chegadas, situação dos celulares e números de peito
-- `#camera`: abre no celular e lê os números
+- `#camera`: abre no celular e lê os números (`#camera-central`, `#camera-esquerda` e `#camera-direita` já escolhem a posição, usados no QR de conexão)
 - `#guia`: como posicionar as câmeras e calibrar
 
 ## Situação atual
