@@ -115,6 +115,7 @@ dialog{border:0;border-radius:24px;padding:24px;max-width:420px;width:calc(100% 
 .cab .relogio{font-size:36px;margin:0}
 .pe{padding:12px 16px 20px;display:grid;gap:10px}
 #camera button.forte{width:100%}
+#tLista{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}#tLista li{background:var(--asfalto);border-radius:14px;padding:10px 14px;font-size:15px}#tLista b{display:block;font-size:17px}#tLista .sim b{color:var(--trilha)}#tLista .nao b{color:#ff8a66}#bTeste[aria-pressed=true]{background:var(--trilha);color:var(--ink)}
 #aviso{position:absolute;left:0;right:0;bottom:0;padding:14px 16px;background:#000b;font-weight:600}
 #ultimo{position:absolute;top:10px;left:10px;right:10px;border-radius:18px;background:var(--trilha);color:var(--ink);padding:10px 16px;font:700 30px "Bricolage Grotesque",system-ui,sans-serif}
 </style>
@@ -124,8 +125,9 @@ dialog{border:0;border-radius:24px;padding:24px;max-width:420px;width:calc(100% 
   <div class="pe">
     <label for="cPos">Posição deste celular</label><select id="cPos" style="color:#0e1220"><option value="">Escolha a posição</option><option>Central</option><option>Lateral esquerda</option><option>Lateral direita</option></select>
     <button class="forte" id="bLigar">Ligar câmera</button><a class="bt" id="cGuia" href="#guia">Como posicionar e calibrar</a>
-    <div class="acoes" id="cAcoes" hidden><button id="bCalibrar">Calibrar linha</button><button id="bSemLinha">Tirar linha</button><label id="lZoom" hidden>Zoom <input type="range" id="zoom" style="width:140px;padding:0"></label></div>
+    <div class="acoes" id="cAcoes" hidden><button id="bCalibrar">Calibrar linha</button><button id="bSemLinha">Tirar linha</button><button id="bTeste" aria-pressed="false">Testar leitura</button><label id="lZoom" hidden>Zoom <input type="range" id="zoom" style="width:140px;padding:0"></label></div>
     <div id="cInfo" style="font-size:14px"></div>
+    <section id="cTeste" hidden><h2 style="font-size:24px"><span id="tQtd">0</span> passadas lidas</h2><p class="sub">Conte quantas vezes você passou e compare. Pode repetir o mesmo número. Nada disso vai para o resultado.</p><ol id="tLista"></ol></section>
   </div>
 </main>
 
@@ -413,16 +415,17 @@ function mostrarCameras() {
   // conectado = o celular deu sinal de vida nos últimos 30 segundos
   const v = cameras.map(c => ({ ...c, ha: Date.now() - (recebido[c.id] ?? c.visto) })).filter(c => c.ha < (c.ligada ? 600000 : 120000))
     .sort((a, b) => (a.pos || 'z').localeCompare(b.pos || 'z') || a.id.localeCompare(b.id));
-  const on = v.filter(c => c.ligada && c.ha < 30000), prontas = on.filter(c => c.linha);
+  const on = v.filter(c => c.ligada && c.ha < 30000), prontas = on.filter(c => c.linha && !c.teste);
   $('pCameras').className = 'pill ' + (!v.length ? '' : prontas.length === v.length ? 'sim' : 'falta');
   $('pCameras').textContent = !v.length ? 'Nenhuma câmera ligada' : prontas.length === v.length ? (v.length > 1 ? v.length + ' câmeras prontas' : '1 câmera pronta') : prontas.length + ' de ' + v.length + (v.length > 1 ? ' câmeras prontas' : ' câmera pronta');
   const li = (ok, t) => `<li${ok ? '' : ' class="nao"'}>${t}</li>`;
   $('cams').innerHTML = v.map((c, i) => {
     const vivo = c.ha < 30000, seg = Math.round(c.ha / 1000);
     const it = [li(vivo, vivo ? 'Conectado' : 'Sem sinal há ' + (seg < 90 ? seg + ' s' : Math.round(seg / 60) + ' min')), li(c.ligada, c.ligada ? 'Câmera ligada' : 'Câmera desligada'), li(c.linha, c.linha ? 'Linha calibrada' : 'Falta calibrar a linha')];
+    if (c.teste) it.push(li(false, 'Em modo teste: não está valendo'));
     if (c.ligada && c.qps) it.push(li(c.qps >= 10, c.qps + ' leituras por segundo'));
     if (corrida?.status === 'correndo') it.push(li(c.relogio === corrida.ref || c.id === corrida.ref, c.relogio === corrida.ref || c.id === corrida.ref ? 'Relógio acertado' : 'Relógio ainda não acertado'));
-    return `<div class="cam ${vivo && c.ligada && c.linha ? 'pronta' : 'ruim'}"><strong>${esc(c.pos || 'Celular ' + (i + 1))}</strong><ul>${it.join('')}</ul></div>`;
+    return `<div class="cam ${vivo && c.ligada && c.linha && !c.teste ? 'pronta' : 'ruim'}"><strong>${esc(c.pos || 'Celular ' + (i + 1))}</strong><ul>${it.join('')}</ul></div>`;
   }).join('') + Object.entries(POSICOES).filter(([, p]) => !v.some(c => c.pos === p)).map(([k, p]) => `<div class="cam vaga"><strong>${p}</strong><p>Nenhum celular nesta posição.</p><button data-qr="${k}" style="margin-top:12px">Mostrar QR</button></div>`).join('');
 }
 setInterval(mostrarCameras, 5000);
@@ -563,7 +566,7 @@ $('bLigar').onclick = async () => {
   sincronizar(); baterPonto(); lerSempre(++geracao);
 };
 function desligar() {
-  geracao++; if (!fluxo) return; fluxo.getTracks().forEach(t => { t.onended = null; t.stop(); }); fluxo = null; video.srcObject = null;
+  geracao++; if (!fluxo) return; if (teste) $('bTeste').onclick(); fluxo.getTracks().forEach(t => { t.onended = null; t.stop(); }); fluxo = null; video.srcObject = null;
   $('bLigar').textContent = 'Ligar câmera'; $('cAcoes').hidden = true; $('cGuia').hidden = false; baterPonto();
 }
 const quadro = () => new Promise(r => {
@@ -584,14 +587,41 @@ async function lerSempre(g) {
     if (t - ult > 1000) { qps = Math.round(conta * 1000 / (t - ult)); if (ult) desenharCam(); conta = 0; ult = t; }
   }
 }
+// ---------- modo teste: conta cada passada e explica o que aconteceu ----------
+let teste = null;
+$('bTeste').onclick = () => {
+  teste = teste ? null : { vistos: new Map(), n: 0 };
+  $('bTeste').setAttribute('aria-pressed', !!teste); $('bTeste').textContent = teste ? 'Sair do teste' : 'Testar leitura';
+  $('cTeste').hidden = !teste; $('tLista').textContent = ''; $('tQtd').textContent = 0;
+  if (!teste) { det.zerar(); bloq.clear(); }
+  aviso(teste ? 'Teste ligado: as chegadas NÃO estão valendo.' : 'Teste desligado.'); baterPonto();
+};
+function testar(achados, t) {
+  for (const a of achados) {
+    const v = teste.vistos.get(a.n) || { ini: t, k: 0, max: 0 }; v.fim = t; v.k++; v.max = Math.max(v.max, a.tam); teste.vistos.set(a.n, v);
+    aviso(`Vendo nº ${a.n}` + (det.limiar ? a.tam >= det.limiar ? ': passou da linha' : `: ${Math.round(a.tam / det.limiar * 100)}% do tamanho da linha` : ''));
+  }
+  for (const [n, v] of teste.vistos) if (t - v.fim > 1000) {
+    teste.vistos.delete(n); $('tQtd').textContent = ++teste.n;
+    const li = document.createElement('li'), b = document.createElement('b'), cruzou = !det.limiar || v.max >= det.limiar; li.className = cruzou ? 'sim' : 'nao';
+    b.textContent = `Nº ${n}: ` + (!det.limiar ? 'lido' : cruzou ? 'lido e cruzou a linha' : 'lido, mas não chegou na linha');
+    li.append(b, `${v.k} ${v.k > 1 ? 'leituras' : 'leitura'} em ${((v.fim - v.ini) / 1000).toFixed(1).replace('.', ',')} s` + (det.limiar ? `, chegou a ${Math.round(v.max / det.limiar * 100)}% do tamanho da linha` : ''));
+    $('tLista').prepend(li); if ($('tLista').children.length > 30) $('tLista').lastChild.remove();
+  }
+}
 function tratar(achados, t) {
   if (calibrando) {
     if (achados.length) calibrando.push(Math.max(...achados.map(a => a.tam)));
+  } else if (teste) {
+    testar(achados, t);
   } else if (corrida?.status === 'correndo') {
     // quem já estava parado na frente da câmera quando a contagem abriu só vale depois de sair de vista
     const aberto = t >= corrida.inicio + (corrida.minSeg || 0) * 1000;
     for (const a of achados) {
-      if (a.n > corrida.qtd) continue;
+      if (a.n > corrida.qtd) { aviso(`Nº ${a.n} não existe nesta corrida.`); continue; }
+      if (minhas.has(a.n)) { if (t - minhas.get(a.n).t > 3000) aviso(`Nº ${a.n} já chegou (${tempo(minhas.get(a.n).t - corrida.inicio)}). Cada número vale uma vez por corrida.`); continue; }
+      if (!aberto) aviso(`Vendo nº ${a.n}, mas ainda está nos primeiros ${corrida.minSeg} segundos, que são ignorados.`);
+      else if (det.limiar && a.tam < det.limiar) aviso(`Vendo nº ${a.n}: ${Math.round(a.tam / det.limiar * 100)}% do tamanho da linha`);
       const b = bloq.get(a.n);
       if (!aberto || (b && t - b < 1500)) { if (!det.limiar || a.tam >= det.limiar) { bloq.set(a.n, t); continue; } if (!aberto) continue; }
       const c = det.ver(a.n, a.tam, t); if (c) registrar(c);
@@ -650,7 +680,7 @@ function desenharCam() {
 let ponto = false, denovo = false;
 async function baterPonto() {
   if (!db || modo !== 'camera') return; if (ponto) { denovo = true; return; } ponto = true;
-  do { denovo = false; await ref('cameras/' + eu).set({ visto: Math.round(agora()), ligada: !!fluxo, linha: !!det.limiar, qps: fluxo ? qps : 0, pos: $('cPos').value, relogio: guarda('offset')?.ref || '' }).catch(() => {}); } while (denovo);
+  do { denovo = false; await ref('cameras/' + eu).set({ visto: Math.round(agora()), ligada: !!fluxo, linha: !!det.limiar, qps: fluxo ? qps : 0, teste: !!teste, pos: $('cPos').value, relogio: guarda('offset')?.ref || '' }).catch(() => {}); } while (denovo);
   ponto = false;
 }
 $('cPos').value = $('cPos').value || guarda('pos') || ''; $('cPos').onchange = () => { guarda('pos', $('cPos').value); if (location.hash !== '#camera') location.hash = 'camera'; baterPonto(); };
